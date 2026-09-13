@@ -536,11 +536,6 @@ function updatePublishStatusBar(){
     label.textContent='No data loaded';sub.textContent='Paste data below to get started';
     renderPendingWeeksList();return;
   }
-  // Status bar always reflects the most recently PUBLISHED week -- what's actually live right now --
-  // regardless of whether older or newer weeks are still sitting pending. Every pending week (there
-  // can be more than one at once, e.g. after reprocessing an older week out of order) gets its own
-  // row with its own Preview/Publish Now controls in the list below, instead of this bar only ever
-  // being able to represent a single week.
   const publishedWeeks=weeks.filter(isPublished);
   if(publishedWeeks.length){
     const lastPublished=publishedWeeks[publishedWeeks.length-1];
@@ -555,8 +550,6 @@ function updatePublishStatusBar(){
   renderPendingWeeksList();
 }
 
-// renderPendingWeeksList: shows EVERY pending week (not just the most recent one), each with its
-// own Preview and Publish Now controls scoped to that specific week by label.
 function renderPendingWeeksList(){
   const container=document.getElementById('pending-weeks-list');
   if(!container)return;
@@ -581,9 +574,6 @@ function renderPendingWeeksList(){
   });
 }
 
-// publishNow: overrides the scheduled Monday-5pm publishAt for the most recent (pending) week,
-// making it live on the public Scoreboard immediately. Every other week is untouched -- the
-// default Monday 5pm auto-publish behavior still applies to any week you don't explicitly push.
 function publishNow(weekLabel){
   const weeks=_ytdData.weeks||[];
   if(!weeks.length)return;
@@ -626,7 +616,6 @@ function previewPending(weekLabel){
 function exitPreview(){
   _isPreviewing=false;_previewData=null;
   document.getElementById('preview-banner').classList.remove('active');
-  // Reload only published data
   const published=(_ytdData.weeks||[]).filter(isPublished);
   if(published.length){
     const last=published[published.length-1];
@@ -640,7 +629,6 @@ function exitPreview(){
 }
 
 function loadYTD(){
-  // Admin shows ALL weeks including pending so you can review before publish
   return{weeks:_ytdData.weeks||[]};
 }
 
@@ -670,12 +658,12 @@ function sideBreakdown(l,b,bo){const p=[];if(l)p.push(`${l} list side`);if(b)p.p
 function dealKey(mls,name,addr,town,weekLabel){const m=(mls||'').trim().toUpperCase();if(m&&m!=='NON-MLS'&&m!=='')return'MLS:'+m;return'NONMLS:'+agentKey(name)+':'+((addr||'').toLowerCase().trim())+':'+((town||'').toLowerCase().trim())+':'+weekLabel;}
 
 // EXCLUDED_AGENTS: this person's SOLO transactions (no co-agent on the row) are dropped entirely.
-const EXCLUDED_AGENTS=['donna mahoney','simon verkaik','lynne pinette','lorna gagnon','linda early'];
+const EXCLUDED_AGENTS=['donna mahoney','simon verkaik','lynne pinette','lorna gagnon','linda early','giovanni verani'];
 function isExcluded(name){return EXCLUDED_AGENTS.includes((name||'').toLowerCase().trim());}
 
 // STRIP_FROM_JOINT: when this person's name appears ALONGSIDE another name on the same row
 // (e.g. "Linda Early/ Kathryn Early"), their name is dropped and only the other name is kept.
-const STRIP_FROM_JOINT=['donna mahoney','simon verkaik','lynne pinette','lorna gagnon','linda early'];
+const STRIP_FROM_JOINT=['donna mahoney','simon verkaik','lynne pinette','lorna gagnon','linda early','giovanni verani'];
 
 // AGENT_ALIASES: rewrites any of these spellings/variants to the one canonical name on the right.
 // Works no matter how the name is capitalized in the report. Also used to fold an
@@ -786,17 +774,6 @@ function pruneSupersededDeals(weekDeals){
     const fallThruKeys=dks.filter(dk=>weekDeals[dk].status==='FALL THRU');
     const pendKeys=dks.filter(dk=>weekDeals[dk].status==='PEND');
     if(fallThruKeys.length&&pendKeys.length){
-      // Same MLS# has both a Pend and a Fall Thru this week. BOTH rows always stay visible in the
-      // weekly transaction list/card -- we never delete either one, so the full history of what
-      // happened this week is never hidden. Only the AGENT TOTAL (this week's leaderboard number,
-      // which also feeds the season YTD total) is affected, based on chronological order:
-      //   - Pend came BEFORE (or same time as) the Fall Thru -> the deal went pending then died
-      //     within the week. It never became a lasting pending, so it should NOT credit the agent
-      //     with a pending at all (0, not 1). Flag the Pend row so the tally skips it.
-      //   - Pend came AFTER the Fall Thru -> the deal died, then went back under agreement again
-      //     that same week (almost certainly a different buyer/cobroke). This IS a live pending as
-      //     of week's end, so it credits the agent with exactly 1 pending. Flag the Fall Thru so it
-      //     doesn't cancel out that fresh Pend when tallied.
       fallThruKeys.forEach(ftk=>{
         const ft=weekDeals[ftk];
         const ftDate=new Date(ft.date);
@@ -808,11 +785,8 @@ function pruneSupersededDeals(weekDeals){
           const pValid=!isNaN(pDate);
           const pendIsLater=ftValid&&pValid&&pDate>ftDate;
           if(pendIsLater){
-            // Re-pend case: Fall Thru must not decrement this fresh Pend.
             ft._sameWeekSupersede=true;
           } else {
-            // Classic case (or ambiguous/same-day timestamps): Pend never lasted past the week.
-            // Keep the row visible but exclude it from agent/YTD totals.
             p._excludeFromAgentTotal=true;
           }
         });
@@ -917,7 +891,7 @@ function loadWeek(){
       var existingIdx=weeks.findIndex(function(w){return w.label===label;});
       var weekEntry={label:label,loadedAt:new Date().toISOString(),publishAt:publishAt,agents:agentMap,deals:deals,weekDeals:weekDeals,buyerRows:buyerRows};
       if(existingIdx>=0)weeks[existingIdx]=weekEntry;else weeks.push(weekEntry);
-      weeks.sort(function(a,b){return labelToDate(a)-labelToDate(b);}); // sort by the week's actual calendar date, not upload order -- so re-uploading an older week (e.g. after a delete-and-reupload fix) still lands it in the right chronological spot
+      weeks.sort(function(a,b){return labelToDate(a)-labelToDate(b);});
       return writeToDrive({weeks:weeks}).then(function(){return weeks;});
     })
     .then(function(weeks){
@@ -1152,14 +1126,11 @@ function renderSummary(agentMap,deals,containerId){
   [...allStats].sort((a,b)=>b.stats.pts-a.stats.pts).forEach((r,i)=>{const pct=Math.round((r.stats.pts/maxPts)*100);const row=document.createElement('div');row.className='standing-row';row.innerHTML=`<div class="standing-rank">${i+1}</div><div class="standing-name" style="color:${r.color}">${r.name}</div><div class="standing-bar-wrap"><div class="standing-bar" style="width:${pct}%;background:${r.barColor}"></div></div><div class="standing-pts" style="color:${r.color}">${r.stats.pts} pts</div><div class="standing-money">${r.money.soldTotal>0?fmtMoney(r.money.soldTotal):'—'}</div>`;standings.appendChild(row);});
   el.appendChild(standings);
   const wnbSummary=buildWeekNavBarElement();if(wnbSummary)el.appendChild(wnbSummary);
-  // ── WEEKLY ACTIVITY with region filter pills (replaces Weekly Detail) ────
   const actWrapS=document.createElement('div');
   actWrapS.style.cssText='margin-bottom:8px;border-radius:10px;border:1px solid #e2e0d8;overflow:hidden';
-  // Header row: title + toggle
   const actHdrTopS=document.createElement('div');
   actHdrTopS.style.cssText='display:flex;align-items:center;justify-content:space-between;padding:8px 14px;background:#fff;border-bottom:1px solid #e2e0d8;cursor:pointer;user-select:none';
   actHdrTopS.innerHTML='<span style="font-size:12px;font-weight:500;color:#1a1a18">📋 Weekly Activity</span><span id="sum-act-toggle" style="font-size:11px;color:#888780">▼ Show</span>';
-  // Filter pills row (always visible once open)
   const actPillRowS=document.createElement('div');
   actPillRowS.style.cssText='display:none;gap:6px;flex-wrap:wrap;padding:8px 14px;background:#fafaf8;border-bottom:1px solid #e2e0d8';
   const actPanelS=document.createElement('div');actPanelS.style.cssText='padding:14px;background:#fafaf8;display:none';
@@ -1168,7 +1139,7 @@ function renderSummary(agentMap,deals,containerId){
   actHdrBottomS.innerHTML='<span style="font-size:11px;color:#888780">▲ Hide Weekly Activity</span>';
 
   let actOpenS=false;
-  let actFilterS=null; // null = show all
+  let actFilterS=null;
 
   function buildActivityContent(filterRegionId){
     actPanelS.innerHTML='';
@@ -1182,7 +1153,6 @@ function renderSummary(agentMap,deals,containerId){
     renderDealSection('PEND',sections.PEND,actPanelS);renderDealSection('CLOSED',sections.CLOSED,actPanelS);renderDealSection('OTHER',sections.OTHER,actPanelS);
   }
 
-  // Build filter pills
   const pillDefs=[{label:'All',regionId:null,bg:'#1a1a18'},...REGIONS.map(r=>({label:r.name,regionId:r.id,bg:r.color}))];
   pillDefs.forEach(f=>{
     const pill=document.createElement('button');
@@ -1197,7 +1167,6 @@ function renderSummary(agentMap,deals,containerId){
     };
     actPillRowS.appendChild(pill);
   });
-  // Set "All" active by default
   actPillRowS.querySelector('button').style.border='2px solid #fff';
   actPillRowS.querySelector('button').style.boxShadow='0 0 0 2px rgba(0,0,0,0.2)';
 
@@ -1213,7 +1182,6 @@ function renderSummary(agentMap,deals,containerId){
   actWrapS.appendChild(actHdrTopS);actWrapS.appendChild(actPillRowS);actWrapS.appendChild(actPanelS);actWrapS.appendChild(actHdrBottomS);
   el.appendChild(actWrapS);
 
-  // ── WEEKLY AGENT LEADERBOARD (all regions) ───────────────────────────────
   const wlbWrapS=document.createElement('div');
   wlbWrapS.style.cssText='margin-bottom:1.25rem;border-radius:10px;border:1px solid #e2e0d8;overflow:hidden;background:#fff';
   const wlbHdrTopS=document.createElement('div');
@@ -1403,7 +1371,6 @@ function goToWeek(idx){
 function renderAll(agentMap,deals,weekDeals){
   window._currentWeekDeals=weekDeals||{};window._currentAgents=agentMap||{};window._currentBuyerRows=window._currentBuyerRows||[];
   updateStatsBar(agentMap,deals);
-  // In admin, keep week nav in sync with _currentWeekIdx
   var ytd=loadYTD();
   if(_currentWeekIdx<0&&ytd.weeks.length) _currentWeekIdx=ytd.weeks.length-1;
   const existingBanner=document.querySelector('.detail-banner');if(existingBanner)existingBanner.remove();
@@ -1425,32 +1392,6 @@ function showTab(id,el,color,afterRender){
   if(afterRender)setTimeout(afterRender,50);
 }
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 // BOOT — load Drive config, then load data from Drive
 // ═══════════════════════════════════════════════════════════════════════════════
 (function init(){
@@ -1459,10 +1400,8 @@ function showTab(id,el,color,afterRender){
     sanitizeWeekData(_ytdData.weeks);
     var weeks=_ytdData.weeks||[];
     if(!weeks.length) return;
-    // Sort chronologically
     weeks.sort(function(a,b){ return labelToDate(a)-labelToDate(b); });
     _ytdData.weeks=weeks;
-    // Always jump to most recent week including pending
     var lastIdx=weeks.length-1;
     var last=weeks[lastIdx];
     _currentWeekIdx=lastIdx;
