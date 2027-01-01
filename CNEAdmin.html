@@ -400,7 +400,7 @@ function labelToDate(w){
     var day=parseInt(m[2]);
     var year=parseInt(yr[1]);
     var d=new Date(month+' '+day+', '+year);
-    if(month.toLowerCase().startsWith('dec')&&year>=2026){
+    if(month.toLowerCase().startsWith('dec')&&/jan/i.test(lbl)){
       d=new Date(month+' '+day+', '+(year-1));
     }
     return d;
